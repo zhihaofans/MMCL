@@ -52,13 +52,13 @@
 
 ## 测试状态
 
-> 最后更新：2026-11-28。**没实机跑过就不写“已验证”**；CI 只能证明能构建/打包。
+> 最后更新：2026-11-29。**没实机跑过就不写“已验证”**；CI 只能证明能构建/打包。
 
 | 平台 | 构建 / 打包（CI） | 实机运行 | 已验证内容 |
 |---|---|---|---|
 | macOS 27（Apple Silicon / arm64） | ✅ dmg | ✅ | 26.3 原版与 Fabric 0.20.1 启动、进入世界；Modrinth 安装与依赖；存储页删除；插件安装/禁用；更新页（0.0.8 开发版） |
 | Windows 11 | ✅ msi | ⚠️ 未验证 | 仅 CI 构建；MSI 安装/升级/卸载待实机验证（见 TODO） |
-| Linux（Debian 13 x86_64） | ✅ deb | ✅（到标题画面） | 安装 deb、Release 插件、首次向导、26.3 资源、离线账号启动到标题画面；未进世界。无独显环境需 `mesa-vulkan-drivers`（Vulkan/llvmpipe），Xvfb 下 OpenGL 路径仍失败 |
+| Linux（Debian 13 x86_64） | ✅ deb | ✅（到标题画面） | 安装 deb、Release 插件、首次向导、26.3 资源、离线账号启动到标题画面；`main@2f7af7d` 源码构建复测关窗后 JVM 正常退出；未进世界。无独显环境需 `mesa-vulkan-drivers`（Vulkan/llvmpipe），Xvfb 下 OpenGL 路径仍失败 |
 
 游戏内测试基线：Minecraft 26.3 + Fabric Loader 0.20.1 + Fabric API 0.167.0+26.3；
 Java 25（系统 Zulu 25 / 内置 JDK 25 都启动过）。
