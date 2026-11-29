@@ -9,7 +9,8 @@
 - 最新版本：[GitHub Releases](https://github.com/zhihaofans/MMCL/releases/latest)
 - macOS：仅 Apple Silicon（arm64），`.dmg`
 - Windows：Windows 11（`.msi`）
-- Linux：`.deb`
+- Linux：`.deb`（文件名形如 `mmcl_<版本>_amd64.deb`；Debian 规定包名必须小写，
+  所以与 `.dmg` / `.msi` 的大小写风格不同）
 
 应用**不内置任何游戏下载源**：版本清单与游戏文件都来自你安装的插件（例如 `source-mojang`）。
 插件 JAR 随 Release 分发，可在启动器「插件」页直接安装。
@@ -50,6 +51,9 @@
 
 内置「关于」插件页会显示本机系统、CPU 核数与内存，并给出是否达到 26.x 最低配置的提示（只提示，不阻止启动）。
 
+> 0.0.8 已发布（2026-11-29）：CI 已验证 `update-index.json`、全资产 `SHA256SUMS` 与 deb 依赖补丁；
+> Ubuntu 22.04 实机安装、关窗退出的复测项仍留在 TODO。
+
 ## 测试状态
 
 > 最后更新：2026-11-29。**没实机跑过就不写“已验证”**；CI 只能证明能构建/打包。
@@ -59,6 +63,7 @@
 | macOS 27（Apple Silicon / arm64） | ✅ dmg | ✅ | 26.3 原版与 Fabric 0.20.1 启动、进入世界；Modrinth 安装与依赖；存储页删除；插件安装/禁用；更新页（0.0.8 开发版） |
 | Windows 11 | ✅ msi | ⚠️ 未验证 | 仅 CI 构建；MSI 安装/升级/卸载待实机验证（见 TODO） |
 | Linux（Debian 13 x86_64） | ✅ deb | ✅（到标题画面） | 安装 deb、Release 插件、首次向导、26.3 资源、离线账号启动到标题画面；`main@2f7af7d` 源码构建复测关窗后 JVM 正常退出；未进世界。无独显环境需 `mesa-vulkan-drivers`（Vulkan/llvmpipe），Xvfb 下 OpenGL 路径仍失败 |
+| Linux（Ubuntu 22.04 x86_64） | ✅ deb（0.0.8） | ⚠️ 仅安装验证 | 官方 0.0.8 deb 用 `apt-get install` 干净安装（t64 备选依赖解析为 `libasound2`/`libpng16-16`，`dpkg -V` 通过）；未跑 GUI/游戏。0.0.7 因写死 t64 依赖无法在该版本安装 |
 
 游戏内测试基线：Minecraft 26.3 + Fabric Loader 0.20.1 + Fabric API 0.167.0+26.3；
 Java 25（系统 Zulu 25 / 内置 JDK 25 都启动过）。

@@ -32,6 +32,11 @@
   - **升版需要请示**：即使过了闸门，启动器与插件的 `version` 变更前也要先问用户，同意后再改并同步 `CHANGELOG.md`
   - **改插件就升 PATCH**：插件代码有行为变化时升该插件的 PATCH，并同步 `build.gradle.kts` 的 `version` 与 `Plugin.version`
     （`./gradlew verifyPluginVersions` 会拦不一致；`packagePlugins` 依赖它）
+  - **版本号只在发版提交里改**：`gradle.properties`、CHANGELOG 归档、AGENTS/ARCHITECTURE/BUILD_WINDOWS 的版本引用、
+    内置插件与随版插件的 `minLauncherVersion` 必须同一次改完；日常功能提交不碰版本号。发布后 main 保持已发布版本，
+    开发期需要下一版号时用 `./gradlew ... -Pversion=x.y.z` 本地覆盖
+  - **插件最低版本不得高于当前启动器版本**：开发期新增/修改插件时，`minLauncherVersion` 最多写当前
+    `gradle.properties` 版本；需要更高版本能力时等发版提交一起抬高，否则源码构建会被自己的 main 拒绝加载
   - **非内置插件随 Release 分发**：推 tag 时 CI 把 10 个非内置插件 JAR 连同 `SHA256SUMS` 传到 Release；
     内置四个（auth-offline / theme-sakura / ui-about / update-checker）随 app 打包，不重复发布
   - **Release 正文带校验和**：发布前 CI 下载该 Release 的全部资产，把 SHA-256 追加到正文再解除草稿
