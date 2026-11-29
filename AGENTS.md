@@ -278,6 +278,10 @@
   （对 runtime 里的只读文件会报 `Permission denied`，可忽略——清掉 app 根与 `Contents/MacOS/` 就够启动，
   已实测 `codesign --verify --deep --strict` 仍为 0）。每次从 Release 更新都会重新带上隔离属性，
   彻底解决只能 Developer ID 签名 + 公证；本地 `:app:packageDmg` 产物没有隔离属性，不受影响
+- **Linux 关窗后 JVM 残留**：只调 Compose 的 `exitApplication()` 可能被非 daemon 线程拖住，
+  窗口消失但进程还在；关闭回调里先 `manager.close()`，再显式 `exitProcess(0)`
+- **deb 依赖跟着构建 runner 走**：在 Ubuntu 24.04 上打的包会写 `libasound2t64`/`libpng16-16t64`，
+  22.04 装不上；CI 构建后把依赖改成“t64 或旧包名”，并让 `xdg-desktop-menu` 失败不阻塞 postinst
 - **`/usr/bin/git` 可能直接报错**：本机 `xcode-select -p` 指向 `/Applications/Xcode.app/Contents/Developer`，
   该路径缺 `xcodebuild` 时 `/usr/bin/git` 报 `unable to locate xcodebuild`。改用
   `/Library/Developer/CommandLineTools/usr/bin/git`（2.54），或

@@ -87,6 +87,7 @@ import dev.mmcl.core.download.DownloadsService
 import dev.mmcl.core.download.GameInstaller
 import dev.mmcl.core.download.FileDownloader
 import java.nio.file.Files
+import kotlin.system.exitProcess
 import org.slf4j.LoggerFactory
 
 private const val SAFE_MODE_ARG = "--safe-mode"
@@ -378,9 +379,11 @@ fun main(args: Array<String>) {
             )
         Window(
             onCloseRequest = {
-                windowStateStore.save(windowState.toSavedWindowState())
-                manager.close()
-                exitApplication()
+                // Linux 上 exitApplication() 后可能仍有非 daemon 线程拖住 JVM（实测关窗后进程残留），
+                // 清理完插件后显式退出，保证三平台行为一致。
+                runCatching { windowStateStore.save(windowState.toSavedWindowState()) }
+                runCatching { manager.close() }
+                exitProcess(0)
             },
             title = "MMCL ${launcher.version}",
             state = windowState,

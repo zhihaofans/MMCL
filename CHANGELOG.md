@@ -38,6 +38,13 @@
 - Release 的 `SHA256SUMS` 改为覆盖全部资产（平台安装包 + 插件 + `update-index.json`），
   不再只有插件 JAR；发布时由 publish job 重新生成
 
+### 修复
+
+- Linux：关闭窗口后 JVM 进程可能残留（窗口消失但进程还在）；关闭回调在 `manager.close()`
+  后显式 `exitProcess(0)`
+- Linux deb 兼容 Ubuntu 22.04：把 24.04 的 `libasound2t64` / `libpng16-16t64` 依赖补成
+  “t64 或旧包名”二选一，并让精简系统上的 `xdg-desktop-menu` 失败不阻塞安装配置
+
 ## [0.0.7] - 2026-11-23
 
 ### 新增

@@ -6,6 +6,7 @@
 
 ## 进行中
 
+- [ ] Linux 验证：关窗后 JVM 退出、Ubuntu 22.04 直接安装 deb（修复已进代码/CI，等实机或新 Release 复测）
 - [ ] 拿到 MSI 后在 **Windows 11** 实机验证安装 / 升级 / 卸载（产物来自 GitHub Release 的 `MMCL-x.y.z.msi`）
   - 完成定义：干净机安装能开、覆盖安装不丢数据目录、卸载清掉开始菜单项
 

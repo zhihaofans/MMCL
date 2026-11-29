@@ -193,6 +193,43 @@ jobs:
         run: ./gradlew ${{ matrix.task }} --console=plain --stacktrace
         shell: bash
 
+      # 24.04 构建出的 deb 依赖 libasound2t64/libpng16-16t64，22.04 装不上；
+      # 改用“t64 或旧包名”的备选依赖，并让精简系统的 xdg-desktop-menu 失败不再阻塞配置。
+      - name: Patch deb for Ubuntu 22.04+
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=$(ls app/build/compose/binaries/main/deb/*.deb | head -1)
+          root="$RUNNER_TEMP/deb-root"
+          rm -rf "$root" && mkdir -p "$root"
+          dpkg-deb -R "$deb" "$root"
+          python3 - "$root/DEBIAN/control" "$root/DEBIAN/postinst" "$root/DEBIAN/postrm" <<'PY'
+          import pathlib, re, sys
+
+          control = pathlib.Path(sys.argv[1])
+          text = control.read_text()
+          text = re.sub(r"libasound2t64(\s*\([^)]*\))?", r"libasound2t64\1 | libasound2", text)
+          text = re.sub(r"libpng16-16t64(\s*\([^)]*\))?", r"libpng16-16t64\1 | libpng16-16", text)
+          control.write_text(text)
+
+          for name in sys.argv[2:]:
+              script = pathlib.Path(name)
+              if not script.is_file():
+                  continue
+              lines = script.read_text().splitlines()
+              patched = [
+                  line.rstrip() + " || true"
+                  if "xdg-desktop-menu" in line and not line.rstrip().endswith("|| true")
+                  else line
+                  for line in lines
+              ]
+              script.write_text("\n".join(patched) + "\n")
+          PY
+          grep -E '^(Depends|Recommends):' "$root/DEBIAN/control" || true
+          dpkg-deb --build --root-owner-group "$root" "$deb"
+          sha256sum "$deb"
+
       # 直接传到草稿 Release，不再经过 Actions artifact
       - name: Upload installer to release
         if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
