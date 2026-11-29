@@ -71,11 +71,22 @@ fun OnboardingWizard(
     val strings = LocalStrings.current
     val hasSource = manifests?.hasSource() == true
     var step by remember { mutableStateOf(WizardStep.SOURCE) }
-    var selectedSourceId by remember { mutableStateOf(manifests?.currentSource()?.id) }
+    var selectedSourceId by remember {
+        mutableStateOf(
+            manifests?.orderedSources()?.firstOrNull()?.id
+                ?: manifests?.currentSource()?.id,
+        )
+    }
     var selectedJavaId by remember { mutableStateOf(javaSources?.selectedId()) }
     var selectedVersion by remember { mutableStateOf<VersionManifestEntry?>(null) }
     var manifestState by remember { mutableStateOf<WizardManifestState>(WizardManifestState.Idle) }
     var instanceName by remember { mutableStateOf<String?>(null) }
+
+    // 即使单选项没有再点一次，也把界面当前选中的源写进 version.source
+    fun persistSource() {
+        val id = selectedSourceId ?: manifests?.orderedSources()?.firstOrNull()?.id
+        if (id != null) manifests?.selectSource(id)
+    }
 
     val canInstall =
         selectedVersion?.let { version ->
@@ -130,7 +141,12 @@ fun OnboardingWizard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = onFinished) { Text(strings.t("wizard.skip")) }
+            TextButton(
+                onClick = {
+                    persistSource()
+                    onFinished()
+                },
+            ) { Text(strings.t("wizard.skip")) }
         }
         HorizontalDivider()
 
@@ -172,7 +188,10 @@ fun OnboardingWizard(
                     task = task,
                     instanceName = instanceName,
                     onStart = { selectedVersion?.let { downloads?.enqueue(it) } },
-                    onFinish = onFinished,
+                    onFinish = {
+                        persistSource()
+                        onFinished()
+                    },
                 )
         }
 
@@ -187,7 +206,10 @@ fun OnboardingWizard(
                     WizardFlow.next(step, hasSource) != null &&
                         (step != WizardStep.VERSION || canInstall)
                 Button(
-                    onClick = { WizardFlow.next(step, hasSource)?.let { step = it } },
+                    onClick = {
+                        persistSource()
+                        WizardFlow.next(step, hasSource)?.let { step = it }
+                    },
                     enabled = canNext,
                 ) { Text(strings.t("wizard.next")) }
             }

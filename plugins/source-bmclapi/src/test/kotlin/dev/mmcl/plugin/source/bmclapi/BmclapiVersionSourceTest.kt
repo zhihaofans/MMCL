@@ -82,7 +82,7 @@ class BmclapiVersionSourceTest {
 
     @Test
     fun `镜像优先于官方源`() {
-        assertEquals(10, source.priority)
+        assertEquals(200, source.priority)
         assertEquals("bmclapi", source.id)
     }
 

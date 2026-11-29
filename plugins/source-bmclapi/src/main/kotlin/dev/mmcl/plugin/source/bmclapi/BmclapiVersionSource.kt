@@ -45,7 +45,8 @@ class BmclapiVersionSource(
         get() = if (isChinese(localeProvider())) "BMCLAPI 国内镜像" else "BMCLAPI mirror"
 
     /** 镜像优先于官方源：装了它就默认先走国内线路。 */
-    override val priority: Int = 10
+    // 官方源 100 优先；镜像作为回退，不再抢占默认（用户显式选中仍会排到最前）
+    override val priority: Int = 200
 
     /** BMCLAPI 使用条款要求标明来源。 */
     override val attribution: String

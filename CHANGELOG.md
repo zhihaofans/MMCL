@@ -7,6 +7,11 @@
 
 ### 变更
 
+- 修复首次向导的下载源持久化：即使不再点一次已选中的源，Skip/Next/Finish 也会写入
+  `version.source`；BMCLAPI 插件优先级 10 → 200，官方源默认在前，镜像作为回退
+  （`source-bmclapi` 升到 0.0.4）
+- 内容页 Mod 更新检查：读取本地 `mods/` 的 SHA-1，向 Modrinth 查询匹配当前加载器/游戏版本的最新版本；
+  可一键更新（下载后删除旧文件），检查结果只对当次列表有效
 - 版本流程：版本号只在发版提交统一修改；插件 `minLauncherVersion` 不得高于当前启动器版本
 - README 记录 0.0.8 发布结果与 Linux 待复测项（仅文档）
 - Linux 验证结果：Debian 13 到标题画面且关窗退出正常；Ubuntu 22.04 上官方 0.0.8 deb
