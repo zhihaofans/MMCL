@@ -13,7 +13,7 @@ import dev.mmcl.api.plugin.PluginIcon
  */
 class ModrinthPlugin : Plugin {
     override val id: String = "dev.mmcl.download.modrinth"
-    override val version: String = "0.0.1"
+    override val version: String = "0.0.2"
     override val apiLevel: Int = ApiLevel.CURRENT
     override val minLauncherVersion: String = "0.0.8"
     override val author: String = "MMCL"

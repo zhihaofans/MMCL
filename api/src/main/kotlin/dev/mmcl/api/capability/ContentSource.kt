@@ -87,4 +87,12 @@ interface ContentSource {
 
     /** 按版本 id 取详情，用于解析依赖；找不到返回 `null`。 */
     suspend fun version(versionId: String): ContentVersion?
+
+    /**
+     * 根据本地文件 SHA-1 查询可用更新。
+     *
+     * @return `本地文件 sha1 -> 该来源给出的最新匹配版本`；不支持时返回空 map
+     */
+    suspend fun updates(hashes: List<String>, gameVersion: String, loader: String?): Map<String, ContentVersion> =
+        emptyMap()
 }

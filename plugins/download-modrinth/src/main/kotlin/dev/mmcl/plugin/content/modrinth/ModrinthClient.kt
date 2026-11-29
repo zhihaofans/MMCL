@@ -8,6 +8,10 @@ import java.io.IOException
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.slf4j.Logger
 
 /**
@@ -56,6 +60,23 @@ internal class ModrinthClient(
         }
     }
 
+    /** 按本地文件 SHA-1 查询匹配当前加载器/游戏版本的最新版本。 */
+    suspend fun updates(hashes: List<String>, gameVersion: String, loader: String?): Map<String, ContentVersion> {
+        if (hashes.isEmpty()) return emptyMap()
+        val body =
+            buildJsonObject {
+                put("hashes", JsonArray(hashes.map { JsonPrimitive(it) }))
+                put("algorithm", "sha1")
+                put("game_versions", JsonArray(listOf(JsonPrimitive(gameVersion))))
+                loader?.takeIf { it.isNotBlank() }?.let {
+                    put("loaders", JsonArray(listOf(JsonPrimitive(it))))
+                }
+            }.toString()
+        val response = http.postJson("$baseUrl/v2/version_files/update", body)
+        val result = json.decodeFromString<Map<String, VersionDto>>(response)
+        return result.mapValues { it.value.toContentVersion() }
+    }
+
     private fun searchParams(query: ContentSearchQuery): String {
         val facets =
             buildList {
@@ -95,4 +116,7 @@ internal class ModrinthContentSource(
         client.versions(projectId, gameVersion, loader)
 
     override suspend fun version(versionId: String): ContentVersion? = client.version(versionId)
+
+    override suspend fun updates(hashes: List<String>, gameVersion: String, loader: String?): Map<String, ContentVersion> =
+        client.updates(hashes, gameVersion, loader)
 }

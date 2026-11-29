@@ -46,7 +46,10 @@ class ContentInstaller(
     private val logger: Logger,
     private val maxDependencyDepth: Int = 8,
 ) {
-    suspend fun install(request: ContentInstallRequest): ContentInstallResult {
+    /**
+     * @param replaceExisting 为 `true` 时覆盖同名文件（用于 Mod 更新）；默认跳过已存在文件
+     */
+    suspend fun install(request: ContentInstallRequest, replaceExisting: Boolean = false): ContentInstallResult {
         val resolution = resolveDependencies(request)
         val resolved = resolution.versions
         val files = mutableListOf<PlannedFile>()
@@ -61,7 +64,7 @@ class ContentInstaller(
                 logger.warn("内容文件名包含非法路径，已跳过：{}", file.fileName)
                 continue
             }
-            if (Files.isRegularFile(target)) {
+            if (!replaceExisting && Files.isRegularFile(target)) {
                 skipped += file.fileName
                 continue
             }

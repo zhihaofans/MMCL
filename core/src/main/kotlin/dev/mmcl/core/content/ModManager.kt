@@ -27,6 +27,8 @@ data class InstalledMod(
     val bytes: Long,
     val enabled: Boolean,
     val conflict: Boolean = false,
+    /** 文件 SHA-1，供内容源查询更新；读取失败时为空串。 */
+    val sha1: String = "",
 )
 
 /**
@@ -65,6 +67,7 @@ class ModManager(
                             version = metadata?.version,
                             bytes = runCatching { Files.size(file) }.getOrDefault(0),
                             enabled = enabled,
+                            sha1 = sha1Of(file),
                         )
                 }
             }
@@ -129,6 +132,20 @@ class ModManager(
 
     private fun JsonObject.string(key: String): String? =
         this[key]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.takeIf { it.isNotBlank() }
+
+    private fun sha1Of(file: Path): String =
+        runCatching {
+            val digest = java.security.MessageDigest.getInstance("SHA-1")
+            Files.newInputStream(file).use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrDefault("")
 
     private fun safeChild(parent: Path, name: String): Path {
         if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) {

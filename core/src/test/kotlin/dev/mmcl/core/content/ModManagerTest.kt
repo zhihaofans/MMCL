@@ -49,6 +49,7 @@ class ModManagerTest {
         assertEquals("Sodium", sodium.name)
         assertEquals("1.2.3", sodium.version)
         assertTrue(sodium.enabled)
+        assertEquals(40, sodium.sha1.length)
         val modmenu = mods.first { it.id == "modmenu" }
         assertFalse(modmenu.enabled)
     }

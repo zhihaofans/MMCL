@@ -10,8 +10,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Modrinth 取文本接口；测试可注入假实现。 */
-internal fun interface ModrinthHttp {
+internal interface ModrinthHttp {
     suspend fun getText(url: String): String
+
+    /** POST JSON（用于按哈希查询更新）。 */
+    suspend fun postJson(url: String, body: String): String
 }
 
 /** 带 HTTP 状态码的请求失败。 */
@@ -29,6 +32,18 @@ internal class JdkModrinthHttp(
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build(),
 ) : ModrinthHttp {
+    override suspend fun postJson(url: String, body: String): String =
+        withContext(Dispatchers.IO) {
+            val request =
+                HttpRequest.newBuilder(URI.create(url))
+                    .timeout(timeout)
+                    .header("User-Agent", userAgent)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, Charsets.UTF_8))
+                    .build()
+            sendJson(request, url)
+        }
+
     override suspend fun getText(url: String): String =
         withContext(Dispatchers.IO) {
             val request =
@@ -51,4 +66,20 @@ internal class JdkModrinthHttp(
             }
             response.body()
         }
+
+    private fun sendJson(request: HttpRequest, url: String): String {
+        val response =
+            try {
+                client.send(request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+            } catch (e: IOException) {
+                throw IOException("请求 Modrinth 失败：$url", e)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IOException("请求 Modrinth 被中断：$url", e)
+            }
+        if (response.statusCode() !in 200..299) {
+            throw ModrinthHttpException(response.statusCode(), "HTTP ${response.statusCode()}：$url")
+        }
+        return response.body()
+    }
 }

@@ -123,6 +123,24 @@ class ContentInstallerTest {
     }
 
     @Test
+    fun `replaceExisting 会覆盖同名文件`() = runTest {
+        val main = version("mod-1", "example-mod", "example-mod.jar")
+        Files.createDirectories(instanceDir.resolve("mods"))
+        Files.writeString(instanceDir.resolve("mods/example-mod.jar"), "old")
+        val source = FakeSource(mapOf(main.id to main))
+        val installer = ContentInstaller(FileDownloader(FakeTransport(), logger), logger)
+
+        val result =
+            installer.install(
+                ContentInstallRequest(source, instanceDir, "26.3", "fabric", main),
+                replaceExisting = true,
+            )
+
+        assertEquals(1, result.report.downloaded)
+        assertEquals("content of https://example.invalid/example-mod.jar", Files.readString(instanceDir.resolve("mods/example-mod.jar")))
+    }
+
+    @Test
     fun `依赖循环会终止且不重复`() = runTest {
         val a =
             version(

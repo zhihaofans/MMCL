@@ -15,9 +15,16 @@ class ModrinthContentSourceTest {
 
     private class FakeHttp(private val handler: suspend (String) -> String) : ModrinthHttp {
         val calls = mutableListOf<String>()
+        var lastPostBody: String? = null
 
         override suspend fun getText(url: String): String {
             calls += url
+            return handler(url)
+        }
+
+        override suspend fun postJson(url: String, body: String): String {
+            calls += url
+            lastPostBody = body
             return handler(url)
         }
     }
@@ -76,6 +83,25 @@ class ModrinthContentSourceTest {
         assertEquals(2, version.dependencies.size)
         assertTrue(version.dependencies[0].required)
         assertTrue(!version.dependencies[1].required)
+    }
+
+    @Test
+    fun `按 sha1 查询更新`() = runTest {
+        val json =
+            """
+            {"abc123":{"id":"V2","project_id":"P1","version_number":"2.0",
+              "game_versions":["26.3"],"loaders":["fabric"],
+              "files":[{"url":"https://cdn.example/new.jar","filename":"new.jar","primary":true}]}}
+            """.trimIndent()
+        val (source, http) = source { json }
+
+        val updates = source.updates(listOf("abc123"), "26.3", "fabric")
+
+        val url = http.calls.single()
+        assertTrue(url.endsWith("/v2/version_files/update"))
+        assertTrue(http.lastPostBody!!.contains("\"abc123\""))
+        assertTrue(http.lastPostBody!!.contains("\"algorithm\":\"sha1\""))
+        assertEquals("V2", updates["abc123"]?.id)
     }
 
     @Test

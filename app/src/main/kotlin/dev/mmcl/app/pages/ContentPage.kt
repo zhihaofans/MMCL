@@ -2,6 +2,8 @@ package dev.mmcl.app.pages
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.mmcl.api.capability.ContentProject
 import dev.mmcl.api.capability.ContentSearchQuery
@@ -94,6 +102,10 @@ class ContentPage(
         var status by remember { mutableStateOf<String?>(null) }
         var installed by remember { mutableStateOf<List<InstalledMod>>(emptyList()) }
         var pendingDelete by remember { mutableStateOf<InstalledMod?>(null) }
+        var updates by remember { mutableStateOf<Map<String, ContentVersion>>(emptyMap()) }
+        var checkingUpdates by remember { mutableStateOf(false) }
+        var updatingMod by remember { mutableStateOf<String?>(null) }
+        var updateStatus by remember { mutableStateOf<String?>(null) }
 
         val source = sources().firstOrNull()
         val instance = allInstances.firstOrNull { it.id == instanceId }
@@ -106,9 +118,93 @@ class ContentPage(
             val manager = modManager ?: return
             val dir = instanceDirectory(target) ?: return
             installed = manager.list(dir)
+            updates = emptyMap()
         }
 
-        LaunchedEffect(instanceId) { refreshInstalled() }
+        fun checkUpdates() {
+            val current = source ?: return
+            val target = instance ?: return
+            val loaderId = loaderOf(target) ?: return
+            val hashes = installed.map { it.sha1 }.filter { it.isNotEmpty() }
+            if (hashes.isEmpty()) {
+                updateStatus = strings.t("content.updates.none")
+                return
+            }
+            checkingUpdates = true
+            updateStatus = strings.t("content.updates.checking")
+            scope.launch {
+                try {
+                    val found =
+                        withContext(Dispatchers.IO) {
+                            current.updates(hashes, baseVersionOf(target), loaderId)
+                        }
+                    // 接口会返回每个哈希对应的最新版本（即使本地已是最新）；
+                    // 用远端主文件 SHA-1 或版本号判断是否真的需要更新。
+                    val actual =
+                        found.filter { (hash, remote) ->
+                            val local = installed.firstOrNull { it.sha1 == hash }
+                            val sameFile =
+                                remote.files.any { file -> file.sha1?.equals(hash, ignoreCase = true) == true }
+                            val sameVersion = local != null && remote.versionNumber == local.version
+                            !(sameFile || sameVersion)
+                        }
+                    updates = actual
+                    updateStatus =
+                        if (actual.isEmpty()) {
+                            strings.t("content.updates.none")
+                        } else {
+                            strings.t("content.updates.found", actual.size)
+                        }
+                } catch (t: Throwable) {
+                    updateStatus = strings.t("content.updates.failed", t.message ?: t::class.simpleName.orEmpty())
+                } finally {
+                    checkingUpdates = false
+                }
+            }
+        }
+
+        fun updateMod(mod: InstalledMod, remote: ContentVersion) {
+            val current = source ?: return
+            val target = instance ?: return
+            val contentInstaller = installer ?: return
+            val manager = modManager ?: return
+            val dir = instanceDirectory(target) ?: return
+            updatingMod = mod.id
+            updateStatus = strings.t("content.updates.updating", mod.name)
+            scope.launch {
+                try {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            contentInstaller.install(
+                                ContentInstallRequest(
+                                    source = current,
+                                    instanceDir = dir,
+                                    gameVersion = baseVersionOf(target),
+                                    loader = loaderOf(target),
+                                    version = remote,
+                                ),
+                                replaceExisting = true,
+                            )
+                        }
+                    val newFile = remote.files.firstOrNull { it.primary } ?: remote.files.firstOrNull()
+                    if (newFile != null && newFile.fileName != mod.fileName) {
+                        manager.delete(dir, mod.fileName)
+                    }
+                    updateStatus =
+                        strings.t("content.updates.done", mod.name, remote.versionNumber, result.report.downloaded)
+                    refreshInstalled()
+                } catch (t: Throwable) {
+                    updateStatus = strings.t("content.updates.failed", t.message ?: t::class.simpleName.orEmpty())
+                } finally {
+                    updatingMod = null
+                }
+            }
+        }
+
+        LaunchedEffect(instanceId) {
+            updateStatus = null
+            refreshInstalled()
+        }
 
         fun toggleMod(mod: InstalledMod) {
             val target = instance ?: return
@@ -291,10 +387,32 @@ class ContentPage(
                 }
 
                 if (instance != null) {
-                    Text(
-                        text = strings.t("content.installed.title", installed.size),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = strings.t("content.installed.title", installed.size),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { checkUpdates() },
+                            enabled = !checkingUpdates && updatingMod == null && installed.isNotEmpty(),
+                        ) {
+                            Text(
+                                if (checkingUpdates) {
+                                    strings.t("content.updates.checking")
+                                } else {
+                                    strings.t("content.updates.check")
+                                },
+                            )
+                        }
+                    }
+                    updateStatus?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (installed.isEmpty()) {
                         Text(
                             text = strings.t("content.installed.empty"),
@@ -325,6 +443,10 @@ class ContentPage(
                                                 append(" · ")
                                                 append(strings.t("content.installed.conflict"))
                                             }
+                                            updates[mod.sha1]?.let { remote ->
+                                                append(" · ")
+                                                append(strings.t("content.updates.available", remote.versionNumber))
+                                            }
                                         },
                                     style = MaterialTheme.typography.labelSmall,
                                     color =
@@ -334,6 +456,14 @@ class ContentPage(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                 )
+                            }
+                            updates[mod.sha1]?.let { remote ->
+                                TextButton(
+                                    onClick = { updateMod(mod, remote) },
+                                    enabled = updatingMod == null && !installing,
+                                ) {
+                                    Text(strings.t("content.updates.update"))
+                                }
                             }
                             TextButton(onClick = { toggleMod(mod) }) {
                                 Text(
@@ -357,9 +487,23 @@ class ContentPage(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
+                        modifier =
+                            Modifier.weight(1f).onPreviewKeyEvent { event ->
+                                if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                                    if (event.type == KeyEventType.KeyDown) search()
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
                         label = { Text(strings.t("content.search.hint")) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions =
+                            KeyboardActions(
+                                onSearch = { search() },
+                                onDone = { search() },
+                            ),
                     )
                     Spacer(modifier = Modifier.size(MmclSpacing.s))
                     Button(onClick = { search() }, enabled = !searching && instance != null && loader != null) {
