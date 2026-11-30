@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,9 @@ import dev.mmcl.app.auth.activeAccount
 import dev.mmcl.api.ui.UiPage
 import dev.mmcl.app.NavigationIntent
 import dev.mmcl.core.instance.Instance
+import dev.mmcl.core.crash.CrashAnalysis
+import dev.mmcl.core.crash.CrashCause
+import dev.mmcl.core.crash.CrashDiagnoser
 import dev.mmcl.core.instance.InstanceService
 import dev.mmcl.app.java.JAVA_POLICY_BUNDLED
 import dev.mmcl.app.loader.LoaderInstallStore
@@ -74,8 +78,10 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 启动所需的环境信息，由 `Main` 组装。
@@ -117,6 +123,7 @@ class InstancesPage(
     private val loaderStore: LoaderInstallStore? = null,
     private val directoryLauncher: DirectoryLauncher? = null,
     private val onRunningInstanceChanged: (String?) -> Unit = {},
+    private val crashDiagnoser: CrashDiagnoser? = null,
 ) : UiPage {
     override val id: String = INSTANCES_PAGE_ID
     override val title: String = "游戏"
@@ -137,6 +144,7 @@ class InstancesPage(
         var launchStatus by remember { mutableStateOf<String?>(null) }
         var instances by remember { mutableStateOf<List<Instance>>(emptyList()) }
         var pendingDelete by remember { mutableStateOf<Instance?>(null) }
+        var crashAnalysis by remember { mutableStateOf<CrashAnalysis?>(null) }
         var editingParams by remember { mutableStateOf<Instance?>(null) }
         var runningSession by remember { mutableStateOf<LaunchSession?>(null) }
         var launchInFlight by remember { mutableStateOf(false) }
@@ -412,6 +420,21 @@ class InstancesPage(
                 .filter { id -> manifest == null || isLaunchable(id, manifest) }
         }
 
+        fun diagnose(instance: Instance) {
+            val diagnoser = crashDiagnoser
+            val root = launchContext?.sharedRoot
+            if (diagnoser == null || root == null) return
+            val dir = root.resolve("instances").resolve(instance.id)
+            scope.launch {
+                val analysis = withContext(Dispatchers.IO) { diagnoser.latest(dir) }
+                if (analysis == null) {
+                    launchStatus = strings.t("instances.diagnose.empty")
+                } else {
+                    crashAnalysis = analysis
+                }
+            }
+        }
+
         fun openInstanceDir(instance: Instance, subdirectory: String?) {
             val launcher = directoryLauncher
             val root = launchContext?.sharedRoot
@@ -558,6 +581,7 @@ class InstancesPage(
                             onLaunch = { launchInstance(instance) },
                             onRepair = { repairInstance(instance) },
                             onEditParams = { editingParams = instance },
+                            onDiagnose = { diagnose(instance) },
                             onOpenSubdirectory = { sub -> openInstanceDir(instance, sub) },
                             onDelete = { pendingDelete = instance },
                         )
@@ -732,6 +756,54 @@ class InstancesPage(
             )
         }
 
+        crashAnalysis?.let { analysis ->
+            AlertDialog(
+                onDismissRequest = { crashAnalysis = null },
+                title = { Text(strings.t("instances.diagnose.title")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = strings.t("instances.diagnose.report", analysis.fileName),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        analysis.description?.let { description ->
+                            Text(
+                                text = strings.t("instances.diagnose.description", description),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        analysis.findings.forEach { finding ->
+                            Text(
+                                text = crashCauseText(strings, finding.cause),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = finding.evidence,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(analysis.text))
+                            launchStatus = strings.t("instances.diagnose.copied")
+                            crashAnalysis = null
+                        },
+                    ) { Text(strings.t("instances.diagnose.copy")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { crashAnalysis = null }) {
+                        Text(strings.t("instances.diagnose.close"))
+                    }
+                },
+            )
+        }
+
         pendingDelete?.let { target ->
             AlertDialog(
                 onDismissRequest = { pendingDelete = null },
@@ -763,6 +835,7 @@ internal fun InstanceCard(
     onLaunch: () -> Unit,
     onRepair: (() -> Unit)? = null,
     onEditParams: (() -> Unit)? = null,
+    onDiagnose: (() -> Unit)? = null,
     onOpenSubdirectory: ((String?) -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
@@ -796,6 +869,7 @@ internal fun InstanceCard(
         }
         onRepair?.let { TextButton(onClick = it, enabled = !running) { Text(strings.t("instances.action.repair")) } }
         onEditParams?.let { TextButton(onClick = it, enabled = !running) { Text(strings.t("instances.action.params")) } }
+        onDiagnose?.let { TextButton(onClick = it) { Text(strings.t("instances.action.diagnose")) } }
         onOpenSubdirectory?.let { open ->
             var folderMenuOpen by remember { mutableStateOf(false) }
             Box {
@@ -926,4 +1000,16 @@ private fun loaderDisplayName(loaderId: String): String =
     when (loaderId) {
         "fabric" -> "Fabric"
         else -> loaderId
+    }
+
+/** 诊断原因 -> 界面文案。 */
+private fun crashCauseText(strings: Strings, cause: CrashCause): String =
+    when (cause) {
+        CrashCause.OUT_OF_MEMORY -> strings.t("instances.crash.memory")
+        CrashCause.JAVA_VERSION -> strings.t("instances.crash.java")
+        CrashCause.MISSING_DEPENDENCY -> strings.t("instances.crash.dependency")
+        CrashCause.MOD_CONFLICT -> strings.t("instances.crash.conflict")
+        CrashCause.GRAPHICS -> strings.t("instances.crash.graphics")
+        CrashCause.MIXIN -> strings.t("instances.crash.mixin")
+        CrashCause.GENERIC -> strings.t("instances.crash.generic")
     }

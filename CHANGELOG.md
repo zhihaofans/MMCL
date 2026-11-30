@@ -7,6 +7,8 @@
 
 ### 变更
 
+- 实例页新增「诊断」：读取最新 `crash-reports/crash-*.txt`，归类内存不足、Java 版本、
+  缺少依赖、Mod 冲突、图形/驱动、Mixin 失败等常见原因，显示证据行并支持复制完整报告
 - 修复首次向导的下载源持久化：即使不再点一次已选中的源，Skip/Next/Finish 也会写入
   `version.source`；BMCLAPI 插件优先级 10 → 200，官方源默认在前，镜像作为回退
   （`source-bmclapi` 升到 0.0.4）

@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import dev.mmcl.core.crash.CrashDiagnoser
 import dev.mmcl.core.download.DownloadsService
 import dev.mmcl.core.download.GameInstaller
 import dev.mmcl.core.download.FileDownloader
@@ -236,6 +237,7 @@ fun main(args: Array<String>) {
     val storageService = StorageService(launcher.dataDir, logger) { instanceService.list() }
     val contentInstaller = ContentInstaller(fileDownloader, logger)
     val modManager = ModManager(logger)
+    val crashDiagnoser = CrashDiagnoser(logger)
     val launchContext =
         LaunchContext(
             sharedRoot = launcher.dataDir,
@@ -276,6 +278,7 @@ fun main(args: Array<String>) {
                 loaderInstallers = { manager.services.getAll(LoaderInstaller::class) },
                 loaderStore = loaderStore,
                 directoryLauncher = DirectoryLauncher(launcher.os),
+                crashDiagnoser = crashDiagnoser,
                 onRunningInstanceChanged = { runningInstanceId.value = it },
             ),
             DownloadsPage(
